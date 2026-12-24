@@ -1,4 +1,4 @@
-const CACHE_NAME = 'travel-design-v1.8-audit1';
+const CACHE_NAME = 'travel-design-v1.8-audit1-guide1';
 const CORE_ASSETS = ['./index.html','./manifest.webmanifest','./guide-template.html'];
 const scope = self.registration.scope;
 const assets = new Set(CORE_ASSETS.map(path => new URL(path, scope).href));
