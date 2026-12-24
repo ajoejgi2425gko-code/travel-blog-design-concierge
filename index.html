@@ -62,5 +62,38 @@ function paletteReport(h){const rows=paletteAudit(h);return `<h3>記事全体の
 function visualReport(h){const v=visualAudit(h);return `<h3>表示品質の静的監査（v1.8）</h3><p>キャプション重複・複数登録候補：${v.issues.length}件／不正なimg終了タグ：${v.bad}件／img開始タグの重なり候補：${v.repeated}件</p><pre>${esc(v.issues.join('\n'))}</pre><p>公開環境での確認（未実施）：H2/H3/H4の背景・罫線・疑似要素の競合、写真キャプションの実表示、スマホの折返し、Q&A動作。</p><small>候補が0件でも表示正常を保証しません。CSS競合は公開ページの計算済みスタイルと目視で確認してください。</small>`}
 $('audit').addEventListener('click',()=>{if(isGuide()&&$('after').value.trim())queueMicrotask(()=>{$('auditResult').insertAdjacentHTML('beforeend',guideAudit($('after').value))})});$('audit').onclick=()=>{if(!isNew()&&!$('source').value.trim()||!$('after').value.trim()){msg('修正前後のHTMLが必要です');return}let a=extract($('source').value),b=extract($('after').value),rows=[];if(isNew())a=extract('');for(let [k,n] of Object.entries({headings:'見出し',images:'画像・alt・キャプション',links:'リンク',anchors:'ID',ads:'広告候補コード',styles:'CSS',scripts:'JavaScript',blocks:'Gutenbergコメント',faq:'Q&A'})){let m=missing(a[k],b[k]);rows.push(`<tr><td>${n}</td><td>${a[k].length} → ${b[k].length}</td><td>${m.length?`要確認 ${m.length}件<details><summary>差分</summary><pre>${esc(JSON.stringify(m,null,2))}</pre></details>`:'元の項目を保持'}</td></tr>`)}let dup=b.anchors.filter((x,i)=>b.anchors.indexOf(x)!==i),broken=b.links.filter(x=>x.startsWith('#')&&x.length>1&&!b.anchors.includes(x.slice(1)));let d=doc($('after').value);let old=doc(isNew()?'':$('source').value);let texts=x=>[...x.querySelectorAll('p,li,td,th,h1,h2,h3,h4')].map(e=>e.textContent.trim());let lost=missing(texts(old),texts(d));$('auditResult').innerHTML=`<table><tr><th>項目</th><th>件数</th><th>判定</th></tr>${rows.join('')}</table><p>本文要素の欠落・変更候補：${lost.length}件</p><details><summary>本文差分候補</summary><pre>${esc(lost.join('\n'))}</pre></details><p>重複ID：${esc(dup.join(', ')||'なし')}<br>記事内リンクの未解決ID：${esc(broken.join(', ')||'なし')}</p><p>関連記事のアンカー検査：関連記事HTML内の自己URL（canonicalまたはaria-current）と一致するリンクのみ照合。</p>`;let map=new Map();for(let r of related){let rd=doc(r.html),u=rd.querySelector('link[rel=canonical]')?.getAttribute('href')||rd.querySelector('a[aria-current=page]')?.getAttribute('href');if(u)map.set(u.replace(/\/$/,''),extract(r.html).anchors)}let checked=0,fail=[];for(let l of b.links){let [u,id]=l.split('#');if(id&&map.has(u.replace(/\/$/,''))){checked++;if(!map.get(u.replace(/\/$/,'')).includes(id))fail.push(l)}}$('auditResult').innerHTML+=`<p>照合 ${checked}件／未解決 ${fail.length}件</p><pre>${esc(fail.join('\n'))}</pre><small>この検査は構造的な差分候補を示します。意味の一致、広告の全種類、公開環境での動作は保証しません。</small>`;if(isGuide()){let seen=new Set(),duplicates=[],unknown=[],pool=new Set([$('source').value,...related.map(r=>r.html)].flatMap(h=>extract(h).images.map(x=>norm(x.src))));for(let x of b.images){let k=norm(x.src);if(seen.has(k))duplicates.push(x.src);seen.add(k);if(!pool.has(k))unknown.push(x.src)}$('auditResult').innerHTML+=`<h3>総合ガイド専用監査</h3><p>${isNew()?'新規制作：元記事の全要素保持は対象外。':'既存記事：保持検査を優先。'} 画像 ${b.images.length}件（アイコン含む）／重複候補 ${duplicates.length}件／資料外画像候補 ${unknown.length}件／Q&A候補 ${b.faq.length}件</p><details><summary>画像差分候補</summary><pre>${esc([...duplicates,...unknown].join('\n'))}</pre></details><p>AI・目視評価基準：${esc(rubric)}</p><small>写真の内容、事実、章の充足、検索動作はAI・目視・公開環境で確認してください。</small>`}$('auditResult').innerHTML+=visualReport($('after').value)+paletteReport($('after').value)+componentReport($('after').value);msg('検査完了')};
 $('render').onclick=()=>{let d=doc($('after').value);d.querySelectorAll('script,iframe,object,embed,link,base,meta,form').forEach(e=>e.remove());d.querySelectorAll('*').forEach(e=>{for(let a of [...e.attributes])if(/^on/i.test(a.name)||['src','srcset','href','action','poster','background'].includes(a.name))e.removeAttribute(a.name)});$('frame').srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{font:15px/1.7 system-ui;padding:16px}img{max-width:100%}</style>'+d.documentElement.outerHTML;$('frame').hidden=false};
-$('download').onclick=()=>{if($('after').value.trim())dl('revised.html',$('after').value,'text/html')};$('export').onclick=()=>dl('travel-design-project.json',JSON.stringify(state()),'application/json');$('import').onchange=async e=>{try{restore(JSON.parse(await e.target.files[0].text()));msg('復元しました')}catch(err){msg('復元できません：'+err.message)}};$('reset').onclick=()=>{if(confirm('保存済み入力を消去しますか？')){localStorage.removeItem('travel-design-v1');location.reload()}};document.addEventListener('input',e=>{if(ids.includes(e.target.id)){colors();guideUI();save()}});try{let s=localStorage.getItem('travel-design-v1');if(s)restore(JSON.parse(s));else colors()}catch(e){msg('保存データの復元に失敗しました')}guideUI();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-</script></html>
+$('download').onclick=()=>{if($('after').value.trim())dl('revised.html',$('after').value,'text/html')};$('export').onclick=()=>dl('travel-design-project.json',JSON.stringify(state()),'application/json');$('import').onchange=async e=>{try{restore(JSON.parse(await e.target.files[0].text()));msg('復元しました')}catch(err){msg('復元できません：'+err.message)}};$('reset').onclick=()=>{if(confirm('保存済み入力を消去しますか？')){localStorage.removeItem('travel-design-v1');location.reload()}};document.addEventListener('input',e=>{if(ids.includes(e.target.id)){colors();guideUI();save()}});try{let s=localStorage.getItem('travel-design-v1');if(s)restore(JSON.parse(s));else colors()}catch(e){msg('保存データの復元に失敗しました')}guideUI();if('serviceWorker'in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+</script>
+<script>
+(() => {
+  if (!("serviceWorker" in navigator)) return;
+  const sw = navigator.serviceWorker;
+  let previous = sw.controller;
+  sw.addEventListener("controllerchange", () => {
+    const firstInstall = !previous;
+    previous = sw.controller;
+    if (firstInstall || !previous || document.getElementById("versionNotice")) return;
+    const box = document.createElement("aside");
+    box.id = "versionNotice";
+    box.setAttribute("role", "status");
+    box.style.cssText = "position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:2147483646;box-sizing:border-box;width:min(96vw,32rem);padding:12px;border:2px solid currentColor;border-radius:12px;background:white;color:#263d47;box-shadow:0 4px 20px #0002;font:16px/1.6 system-ui";
+    box.textContent = "新しい版が利用できます。入力内容を保存してから更新してください。";
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:8px;margin-top:8px";
+    for (const label of ["更新する", "あとで"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.style.cssText = "flex:1;min-height:44px;border:1px solid currentColor;border-radius:8px;background:white;color:inherit;font:inherit;cursor:pointer";
+      button.onclick = () => {
+        if (label === "あとで") box.remove();
+        else if (confirm("未保存の入力は失われます。再読み込みしますか？")) location.reload();
+      };
+      actions.append(button);
+    }
+    box.append(actions);
+    document.body.append(box);
+  });
+})();
+</script>
+</html>
